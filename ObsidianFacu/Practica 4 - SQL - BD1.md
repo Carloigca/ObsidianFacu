@@ -53,6 +53,7 @@ HAVING COUNT(patient_id) > 5;
 ![[Pasted image 20261030204313.png]]
 
 ## Ejercicio 5
+``` SQL
 CREATE TABLE APPOINTMENTS_PER_PATIENT (
 	idApP INT(11) AUTO_INCREMENT PRIMARY KEY,
 	patient_id INT(11),
@@ -60,9 +61,11 @@ CREATE TABLE APPOINTMENTS_PER_PATIENT (
 	last_update DATETIME.
 	user VARCHAR(16)
 );
+```
+
 ![[Pasted image 20261030210251.png]]
 
-## Ejercicio 6
+## Ejercicio 6 sin terminar
 DELIMITER //
 CREATE PROCEDURE sp_calcular_appointments ()
 BEGIN
@@ -80,3 +83,8 @@ BEGIN
 	SET
 END
 DELIMITER ;
+
+## Ejercicio 6 terminado
+``` SQL
+CREATE PROCEDURE
+	```
