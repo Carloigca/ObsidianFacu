@@ -2,5 +2,5 @@
   "alwaysUpdateLinks": true,
   "showLineNumber": false,
   "showInlineTitle": true,
-  "readableLineLength": true
+  "readableLineLength": false
 }

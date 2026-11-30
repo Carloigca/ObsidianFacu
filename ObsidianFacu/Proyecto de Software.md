@@ -3,6 +3,11 @@
 [[Plan de Implementación - Módulo de Entrega de Pedidos (Etapa 2)]]
 [[Mejoras finales de proyecto]]
 [[Repaso ProySoft 2do video]]
+[[Dependencias etapa 2]]
+[[Explicación de Vue]]
+[[Modificaciones backend etapa 2]]
+
+
 
 Página: https://proyecto-de-software.github.io/
 Server disc: https://discord.gg/TKCFqnUXQF
