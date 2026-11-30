@@ -5,6 +5,7 @@
 [[Repaso ProySoft 2do video]]
 [[Dependencias etapa 2]]
 [[Explicación de Vue]]
+[[Modificaciones backend etapa 2]]
 
 
 
