@@ -6,6 +6,7 @@
 [[Dependencias etapa 2]]
 [[Explicación de Vue]]
 [[Modificaciones backend etapa 2]]
+[[Explicación modulo entregas]]
 
 
 
