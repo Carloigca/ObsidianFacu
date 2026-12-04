@@ -129,6 +129,7 @@ DELIMITER;
   DECLARE variable INT;
   SET variable= LAST_INSERT_ID();
 
+---
 #### Triggers
 CREATE TRIGGER nombre
 AFTER|BEFORE ACCION ON tabla
@@ -153,3 +154,9 @@ Tienen q tener el exit handler por si falla, con un rollback
 Dsp del START TRANSACTION siempre tiene que haber un COMMIT o ROLLBACK. Si hay un if para hacer la transaccion, en los dos casos del if se debe hacer una de las dos opciones (commit o rollback)
 
 En los SELECT puedo bloquear filas con FOR UPDATE después del WHERE. Se bloquea durante toda la transaccion, no?
+
+#### Cursores
+"Variable" que guarda el resultado (con varias tuplas) de una consulta. Se puede recorrer con un loop. 
+Se tiene q declarar, abrir, usar su valor, y cerrqar
+	DECLARE, OPEN, FETCH y CLOSE
+	

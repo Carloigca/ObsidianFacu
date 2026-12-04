@@ -10,6 +10,7 @@ Clase 2 no me pude conectar, fue virtual como la 1
 [[Clase 7 - Agentes de IA y Supabase]]
 [[Clase 8 - Módulos y Clase de Agentes]]
 [[Clase 9 - Nuevos requerimientos]]
+<<<<<<< HEAD
 [[Clase 17-11]]
 [[Video y consulta 5-oct]]
 
@@ -35,6 +36,9 @@ Después: poetry run pytest tests/logistica/test_lotes.py -v
 2. **Programar el disparo real al desplegar:** cuando suban el backend a producción, configurar el cron externo (Render Cron, GitHub Actions, etc.) para que invoque `POST /api/turnos/procesar-inasistencias` una vez al día con `X-Internal-Token`.
 
 ---
+=======
+[[Clase BI y consulta]]
+>>>>>>> f7c113affcb6a4105264bf6257e834ca6c3f16b6
 
 
 ---
