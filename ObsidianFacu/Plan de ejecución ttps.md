@@ -1,303 +1,202 @@
-Used tool: invoke_subagent
-Estoy analizando en detalle la estructura y el código del proyecto dentro de la carpeta `TTPS`, junto con el Glosario LEL, los Escenarios y la asignación de tareas de la Persona 4. En breve te presentaré el plan completo explicado paso a paso.
-Analicé todo el repositorio `TTPS`, el Glosario LEL, los Escenarios y la tabla de tareas de la **Persona 4 (28 puntos)**.
+# Plan de Implementación Actualizado — Persona 4
 
----
-## 1. Estado actual del proyecto (Qué ya está hecho y cómo funciona)
-
-Antes de tocar código, es fundamental que entiendas qué dejaron listo en la base del proyecto:
-
-1. **La Base de Datos y los Modelos ya están 100% creados:**
-   - Todos los modelos SQLAlchemy 2.0 y los `ENUM` nativos de PostgreSQL para tus tareas **ya existen** en [enums.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/enums.py), [estudios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/estudios/models.py), [turnos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/models.py), [logistica/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/models.py) y [avisos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/avisos/models.py).
-   - **No necesitas crear tablas nuevas** (salvo que quieras agregar alguna columna opcional, y recuerda que según [base_de_datos.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/docs/base_de_datos.md#L1-L22) no hay migraciones: se usa `reset-db` y `seed-db`).
-2. **Autenticación y Permisos ya funcionan:**
-   - En [security.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/security.py#L44-L56) tienes el decorador `@require_permission("modulo_accion")` y en [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L16-L96) ya están cargados casi todos los permisos de tus pantallas.
-3. **Arquitectura MVC estricta (Reglas del equipo en [README.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/README.md#L40-L50)):**
-   - **Controladores** (`backend/src/web/controllers/`): Solo leen el request, validan entrada/permisos y llaman al servicio. **Nunca** tienen lógica de negocio ni devuelven modelos de SQLAlchemy directos.
-   - **Servicios** (`backend/src/core/<dominio>/service.py`): Tienen toda la lógica de negocio y consultas a la base de datos. **Nunca** importan nada de `flask`.
-   - **Vistas** (`backend/src/web/views/`): Funciones puras que convierten los objetos/modelos en diccionarios JSON para responder.
-   - **Regla de Oro de Auditoría**: **Cada vez** que cambies `estudio.estado`, **debes** insertar una fila en `EstudioHistorialEstado` ([estudios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/estudios/models.py#L53-L63)) indicando `estudio_id`, `estado_anterior`, `estado_nuevo` y `usuario_id` (`None` si fue automático del sistema o un webhook externo).
+Este plan refleja el estado real del repositorio tras los últimos cambios traídos con `git pull` y las nuevas reglas de negocio acordadas (sin bot de Telegram, sin control de mililitros ni remuestreo por volumen, con marcación manual de extracción por administrativo y CRON automático de inasistencias).
 
 ---
 
-## 2. Mapa del flujo de estados que controla la Persona 4
+## 1. Resumen de lo que ya está implementado (post `git pull`)
 
-Tu trabajo cubre todo el tramo físico/logístico de la muestra de sangre, desde que se extrae en el laboratorio tercerizado hasta que viaja a Corea por FedEx:
+Gran parte de las tareas base y de logística ya fueron desarrolladas e integradas al proyecto:
+
+1. **Componente de mapa transversal (Fase 1 — 100% hecho):**
+   - [Mapa.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/components/Mapa.jsx) (con `leaflet` y `react-leaflet`, soporte para `centros`, `centroSeleccionadoId`, `onSeleccionarCentro`, `transportista` y `recorrido` en `Polyline`) y su demostración en [Design.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/design/Design.jsx).
+   - El flujo de turnos del paciente ya lo consume: [turnos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/turnos.py) (`GET /api/centros`, `GET /api/centros/<centro_id>/turnos-libres`, reserva, cancelación y PDFs) junto a las pantallas de paciente (`Turno.jsx`, `SacarTurno.jsx`, `MiTurno.jsx`).
+
+2. **Logística y Módulo 9 (Fase 3 — ~85% hecho):**
+   - Adaptador del Módulo 9 de recorridos bajo `backend/src/adapters/recorridos/` ([`__init__.py`](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/adapters/recorridos/__init__.py) usando `crear_adaptador`, `interfaz.py`, `mock.py` y `real.py`).
+   - Servicio de logística en [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py): `es_dia_habil`, `generar_ordenes_del_dia`, `obtener_orden_del_dia_actual`, `marcar_parada_recogida`, `registrar_llegada_laboratorio_central` y `obtener_ubicacion_muestra` (con GPS simulado entre la última parada recogida y la siguiente pendiente).
+   - Controlador [controllers/logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py) y vistas en [logistica_view.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/views/logistica_view.py), con los 5 endpoints ya registrados:
+     - `POST /api/logistica/ordenes-del-dia/generar` (acepta `X-Internal-Token` para cron o permiso `orden_dia_generar`).
+     - `GET /api/transportista/orden-del-dia` (`orden_dia_ver`).
+     - `POST /api/transportista/paradas/<parada_id>/recoger` (`orden_dia_recoger`).
+     - `POST /api/transportista/ordenes/<orden_id>/entregar` (`orden_dia_entregar`).
+     - `GET /api/estudios/<estudio_id>/ubicacion` (`estudio_ubicacion_ver`).
+   - Vista móvil del transportista ya implementada en [OrdenDelDia.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/pages/transportista/OrdenDelDia.jsx) y conectada en [App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx).
+
+3. **Seeds e infraestructura transversal reutilizable (Fase 0 — casi completa):**
+   - [seed_catalogos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_catalogos.py): siembra 24 provincias, 5 patologías, 8 `CentroExtraccion` con latitud/longitud y 16 `Feriado` (2026).
+   - [estudios/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/estudios/service.py): `cambiar_estado_estudio(session, estudio, nuevo_estado, usuario_id=None)` con registro obligatorio en `EstudioHistorialEstado`.
+   - [almacenamiento/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/almacenamiento/service.py): `guardar`, `leer` y `borrar` sobre la tabla `archivo` (`"db/<id>"`) — **listo para guardar el CSV y el PDF del Ministerio de Salud sin configurar almacenamiento externo**.
+   - [avisos/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/avisos/service.py): `notificar` y `notificar_rol` con envío de mail integrado — **listo para notificar inasistencias, pérdida de pago o remuestreo**.
+   - [calendario.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/calendario.py): `ZONA_ARGENTINA`, `feriados_entre`, `es_dia_habil` y `es_franja_valida` — **listo para reutilizar en validación de retiro FedEx y CRON**.
+   - [client.js](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/api/client.js): ya incluye `api.descargar` y `api.enviarArchivos`.
+   - **Pendiente menor en Fase 0:** [seed_usuarios_demo.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_usuarios_demo.py) crea al usuario `transportista@exoma.test`, pero todavía no crea su fila asociada en la tabla `Transportista` ([usuarios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/usuarios/models.py#L94-L102)).
+
+---
+
+## 2. Nuevo diagrama de flujo de estados
+
+Con las reglas actualizadas, los estados vinculados a tus tareas quedan así:
 
 ```mermaid
 stateDiagram-v2
-    turno_sacado --> listo_para_retirar: 1. Webhook Bot Telegram (Extracción)
-    listo_para_retirar --> en_camino_laboratorio_central: 2. Transportista recoge en parada
-    en_camino_laboratorio_central --> esperando_armado_lote: 3. Transportista llega al Lab Central
-    esperando_armado_lote --> pagado: 4a. Remuestreo (< 2 ml o ADN desnaturalizado)
-    esperando_armado_lote --> esperando_retiro_lote: 4b. Armado automático de Lote (10 muestras o Pompe < 4m) + CSV/PDF Ministerio
-    esperando_retiro_lote --> en_viaje_a_corea: 5. FedEx invoca URL de retiro (token_retiro)
+    turno_sacado --> listo_para_retirar: Administrativo marca extracción realizada (reemplaza Telegram)
+    turno_sacado --> pagado: CRON diario de inasistencias (menos de 5 inasistencias)
+    turno_sacado --> creado: CRON diario de inasistencias (5ta inasistencia / pierde pago)
+    listo_para_retirar --> en_camino_laboratorio_central: Transportista recoge parada (ya implementado)
+    en_camino_laboratorio_central --> esperando_armado_lote: Transportista llega al Lab Central (ya implementado)
+    esperando_armado_lote --> esperando_retiro_lote: Armado automático de Lote (10 o Pompe urgente) + CSV/PDF Ministerio
+    esperando_retiro_lote --> en_viaje_a_corea: FedEx invoca URL de retiro (token_retiro)
 ```
 
----
-
-## 3. Orden de desarrollo recomendado (6 Fases)
-
-Te recomiendo seguir este orden para **no bloquear a la Persona 3** (que necesita tu mapa de centros de extracción para sacar turnos) y poder probar tu propio flujo de punta a punta:
-
-1. **Fase 0 — Datos de prueba (Seeds) y Helper de cambio de estado**
-2. **Fase 1 — Unidad: Componente de mapa transversal (4 pts)** *(Desbloquea a Persona 3)*
-3. **Fase 2 — Unidad: Extracción y Webhook de Telegram (4 pts)**
-4. **Fase 3 — Unidad: Logística, Módulo 9 y Vista Móvil del Transportista (9 pts)**
-5. **Fase 4 — Unidad: Muestra y Remuestreo (2 pts)**
-6. **Fase 5 — Unidad: Lotes, Ministerio de Salud y Envío con FedEx / Módulo 10 (9 pts)**
-
-A continuación tienes el detalle de **qué debes crear/modificar y por qué** en cada fase.
+> [!NOTE]
+> Se elimina el remuestreo por volumen `< 2 ml`. Solo queda pendiente confirmar con el profesor si se mantiene la posibilidad de remuestreo ante desnaturalización del ADN (en cuyo caso volvería de `esperando_armado_lote` a `pagado`).
 
 ---
 
-### Fase 0: Preparación, Seeds de Centros/Feriados y Helper de Estados
+## 3. Plan de tareas pendientes (actualizado a las nuevas reglas)
 
-#### ¿Por qué es necesario?
-En [seed_catalogos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_catalogos.py#L5-L7) solo se siembran las 24 provincias y las 5 patologías, pero **no hay centros de extracción (`CentroExtraccion`), ni feriados (`Feriado`), ni el perfil `Transportista`** del usuario demo `transportista@exoma.test`. Sin centros con latitud/longitud ni un transportista asignado a una provincia, no podrás ver el mapa ni generar órdenes del día.
+### Tarea 1 — Completar Fase 0: Perfil `Transportista` en Seeds (y coordinación de alta)
 
-#### ¿Qué debes hacer?
-1. **Actualizar [seed_catalogos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_catalogos.py)**:
-   - Agregar una lista de al menos 6–10 `CentroExtraccion` de ejemplo ([turnos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/models.py#L14-L24)) distribuidos en 2 o 3 provincias (ej. Buenos Aires, CABA, Córdoba) con coordenadas reales (`latitud`, `longitud`, `direccion`, `provincia_id`).
-   - Agregar algunos `Feriado` ([turnos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/models.py#L26-L29)) del calendario nacional para probar la validación de días hábiles.
-2. **Actualizar [seed_usuarios_demo.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_usuarios_demo.py)**:
-   - Cuando se crea `transportista@exoma.test` (línea 28), asociarle su fila en la tabla `Transportista` ([usuarios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/usuarios/models.py#L94-L102)) vinculada por ejemplo a la provincia `"Buenos Aires"`.
-3. **Crear función auxiliar de transición de estado en `backend/src/core/estudios/service.py`** (coordinar con quien toque `estudios`):
-   - Una función `cambiar_estado_estudio(session, estudio, nuevo_estado, usuario_id=None)` que actualice `estudio.estado = nuevo_estado` y agregue automáticamente un registro en `EstudioHistorialEstado(estudio_id=estudio.id, estado_anterior=anterior, estado_nuevo=nuevo_estado, usuario_id=usuario_id)`. Así cumples siempre la regla de auditoría del [README.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/README.md#L49).
+- **Por qué:** `generar_ordenes_del_dia` en [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py#L81-L85) busca un registro en la tabla `Transportista` para la `provincia_id` de los centros; sin esa fila devuelve `409 SIN_TRANSPORTISTA` aunque exista `transportista@exoma.test` en `Usuario`.
+- **Qué hacer:**
+  1. En [seed_usuarios_demo.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_usuarios_demo.py), al crear `transportista@exoma.test`, hacer `session.flush()` e insertar su fila en `Transportista(usuario_id=..., provincia_id=...)` (por ejemplo asignado a `"Buenos Aires"` o `"Ciudad Autónoma de Buenos Aires"`).
+  2. Coordinar con el equipo quién implementa el endpoint y la pantalla `/administrativo/transportistas` (`transportista_listar`, `transportista_crear`, ya presentes en [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L79-L80) y [roles.js](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/constants/roles.js#L39)). Para envío de credenciales ya existe `clinico/credenciales.py`.
 
 ---
 
-### Fase 1: Componente de Mapa Transversal (4 puntos)
+### Tarea 2 — Extracción manual por Administrativo (reemplaza el Bot de Telegram)
 
-#### ¿Qué pide la consigna y los escenarios?
-- Un componente de mapa reutilizable en React que sirva para **dos casos de uso**:
-  1. **Selección de centros de extracción** (lo usa la **Persona 3** en el escenario *"Sacar el turno"* para que el paciente vea los centros en el mapa y elija uno).
-  2. **Seguimiento de posición del transportista** (lo usas **vos** en el escenario *"Consultar la ubicación de una muestra"* para que el administrativo vea por dónde va el transportista que lleva la muestra).
-
-#### ¿Qué debes modificar/crear y por qué?
-
-1. **Instalar Leaflet en el Frontend ([frontend/package.json](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/package.json))**:
-   - Actualmente `package.json` no tiene ninguna librería de mapas. Instala `leaflet` y `react-leaflet` (`npm install leaflet react-leaflet`).
-   - *Por qué*: Utiliza OpenStreetMap de forma gratuita, sin requerir API Keys ni tarjeta de crédito, y permite renderizar marcadores y rutas fácilmente.
-
-2. **Crear `frontend/src/components/Mapa.jsx` (y sus estilos en [app.css](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/styles/app.css))**:
-   - Diseña un componente `<Mapa />` flexible que reciba por `props`:
-     - `centros`: array de `{ id, nombre, direccion, latitud, longitud, recogido }` para mostrar pines de laboratorios.
-     - `centroSeleccionadoId` y `onSeleccionarCentro(centro)`: para que cuando la Persona 3 lo use en *"Sacar turno"*, al hacer clic en un pin se seleccione ese centro.
-     - `transportista`: objeto opcional `{ nombre, latitud, longitud, provincia }` para mostrar un marcador especial (ícono de camión/transportista con el estilo de [DESIGN.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/docs/diseno/DESIGN.md)).
-     - `recorrido`: opcionalmente dibujar una polilínea (`Polyline`) uniendo las paradas de la orden del día.
-   - Puedes agregar una demostración del `<Mapa />` en [Design.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/design/Design.jsx) para que la Persona 3 vea exactamente cómo importarlo y pasarle props.
-
-3. **Endpoint de Centros de Extracción (si no lo creó Persona 3)**:
-   - En [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L19) ya existe el permiso `"centro_listar"` para `paciente` y `administrativo`.
-   - Un endpoint `GET /api/centros-extraccion` (con filtro opcional `?provincia_id=...`) que devuelva los centros activos con su `id`, `nombre`, `direccion`, `latitud`, `longitud` y `provincia`.
+- **Por qué:** Ya no existe un webhook de Telegram desde el centro tercerizado. Ahora un usuario con rol `administrativo` en el laboratorio central registra manualmente que la extracción fue realizada. Esto encaja directamente con `_estudios_pendientes_con_centro` de [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py#L35-L57), que justamente busca estudios en estado `listo_para_retirar` vinculados a un `Turno` en estado `asistido`.
+- **Qué hacer:**
+  1. **Permisos ([seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L62-L82)):** Agregar el permiso `"extraccion_registrar"` al rol `administrativo` (el permiso `"turno_listar"` ya existe en la línea 81).
+  2. **Backend (en `backend/src/core/turnos/` y [controllers/turnos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/turnos.py)):**
+     - `GET /api/turnos` (`@require_permission("turno_listar")`): listar turnos filtrando por fecha, estado (`reservado`, `asistido`, `ausente`, `cancelado`) y centro/provincia, devolviendo datos del paciente y del estudio.
+     - `POST /api/turnos/<turno_id>/extraccion` (`@require_permission("extraccion_registrar")`):
+       - Valida que `turno.estado == EstadoTurno.reservado` y `estudio.estado == EstadoEstudio.turno_sacado`.
+       - Cambia `turno.estado = EstadoTurno.asistido`.
+       - Llama a `cambiar_estado_estudio(session, estudio, EstadoEstudio.listo_para_retirar, usuario_id=g.usuario.id)`.
+  3. **Frontend (`frontend/src/pages/administrativo/Turnos.jsx` + [App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx)):**
+     - Conectar la ruta `/administrativo/turnos` (ya definida en [roles.js](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/constants/roles.js#L37)).
+     - Mostrar tabla de turnos (con filtros por fecha/estado) y un botón **"Marcar extracción realizada"** (con confirmación) en los turnos `reservado`.
 
 ---
 
-### Fase 2: Unidad Extracción — Webhook del Bot de Telegram (4 puntos)
+### Tarea 3 — CRON de Inasistencias Automáticas (reemplaza el registro manual)
 
-#### ¿Qué pide la consigna y el escenario *"Registrar la extracción"*?
-- Los centros de extracción son laboratorios tercerizados que **no operan en el sistema**. Cuando le sacan sangre al paciente, envían un mensaje al bot de Telegram del laboratorio central.
-- El sistema recibe ese mensaje mediante un **Webhook**, identifica el estudio que estaba en estado `turno_sacado`, cambia el turno a `asistido` y actualiza automáticamente el estudio al estado `listo_para_retirar`.
-
-#### ¿Qué debes modificar/crear y por qué?
-
-1. **Variables de configuración ([backend/.env.example](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/.env.example) y [backend/src/config.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/config.py))**:
-   - Agregar `TELEGRAM_WEBHOOK_SECRET` (y opcionalmente `TELEGRAM_BOT_TOKEN`).
-   - *Por qué*: Como un webhook lo llama un servidor externo (Telegram o un simulador) y **no tiene sesión de usuario logueado** (`@require_auth` fallaría), se protege verificando el header estándar de Telegram `X-Telegram-Bot-Api-Secret-Token` (o en modo `mock`/`development` permitiendo dispararlo desde un endpoint o script de simulación).
-
-2. **Servicio de recepción en `backend/src/core/logistica/service.py` (o `turnos/service.py`)**:
-   - Crear la función `registrar_extraccion_telegram(session, identificador)`:
-     - Busca el `Estudio` en estado `EstadoEstudio.turno_sacado` (puede buscarlo por `estudio.id`, por DNI del paciente o por código de turno incluido en el texto del mensaje de Telegram, ej. `/extraido <estudio_id_o_dni>`).
-     - Verifica que esté en estado `EstadoEstudio.turno_sacado` (si no, lanza `ApiError(409, "ESTADO_INVALIDO", ...)`).
-     - Busca su `Turno` reservado ([turnos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/models.py#L32-L44)) y lo pasa a `EstadoTurno.asistido`.
-     - Cambia el `Estudio` a `EstadoEstudio.listo_para_retirar` y registra la fila en `EstudioHistorialEstado` con `usuario_id=None` (acción automática del sistema).
-
-3. **Controlador y Vista en `backend/src/web/controllers/webhooks.py` (o `logistica.py`)**:
-   - Crear `POST /api/webhooks/telegram`:
-     - Lee el JSON que envía Telegram (ej. `{"message": {"text": "..."}}` o un payload simplificado para pruebas `{"estudio_id": "..."}`).
-     - Parsea el identificador, llama a `registrar_extraccion_telegram(...)` y devuelve el estado actualizado mediante una vista.
-   - **Tip clave para la defensa/entrega**: Agrega también un botón de **"Simular mensaje de Telegram (Extracción realizada)"** en modo desarrollo o en el detalle de estudios/turnos cuando `ADAPTERS_MODE=mock`, o documenta cómo configurar el webhook real con BotFather (`setWebhook`). Así durante la demostración podrán pasar un estudio a `listo_para_retirar` tanto desde Telegram real como con un clic.
+- **Por qué:** Según la nueva regla, el administrativo ya no registra inasistencias manualmente: al finalizar el día (o al iniciar el día siguiente), el sistema ejecuta un proceso automático (CRON) que marca como ausentes los turnos reservados cuyo día ya pasó sin haberse registrado la extracción.
+- **Qué hacer:**
+  1. **Servicio en `backend/src/core/turnos/` (`procesar_inasistencias(session, fecha_corte=None, mail=None)`):**
+     - Toma la fecha límite (por defecto, los turnos con `Turno.estado == EstadoTurno.reservado` cuya `fecha_hora` en `ZONA_ARGENTINA` sea anterior al inicio del día actual —o hasta el cierre del día indicado—).
+     - Para cada turno vencido sin asistencia:
+       - Marca `turno.estado = EstadoTurno.ausente`.
+       - Incrementa `estudio.inasistencias += 1`.
+       - **Si `estudio.inasistencias < 5`:**
+         - Pasa el estudio a `EstadoEstudio.pagado` mediante `cambiar_estado_estudio(session, estudio, EstadoEstudio.pagado, usuario_id=None)` para habilitar un nuevo turno.
+         - Notifica al paciente con `avisos_service.notificar(...)` informando la inasistencia y cuántas lleva acumuladas sobre el límite de 5.
+       - **Si `estudio.inasistencias == 5`:**
+         - Pasa el estudio a `EstadoEstudio.creado` (`usuario_id=None`) y reinicia `estudio.inasistencias = 0` (regla documentada en [base_de_datos.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/docs/base_de_datos.md#L56)).
+         - Notifica al paciente con `TipoAviso.pago_perdido` vía `avisos_service.notificar(..., mail=mail)` informando que perdió el pago y debe volver a abonar.
+  2. **Disparo del CRON (doble vía, igual que `generar_ordenes`):**
+     - **Endpoint HTTP:** `POST /api/turnos/procesar-inasistencias` protegido por header `X-Internal-Token` contra `INTERNAL_JOBS_TOKEN` (reutilizando el mismo patrón de `_autorizar_generacion` en [controllers/logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py#L32-L48)).
+     - **Comando CLI Flask:** registrar `@app.cli.command("procesar-inasistencias")` en `backend/src/web/__init__.py` para poder invocarlo también desde crontab o consola (`poetry run flask --app main:create_app procesar-inasistencias`).
+  3. **Tests (`backend/tests/turnos/`):** probar inasistencias 1..4 (vuelve a `pagado` y avisa), 5ta inasistencia (vuelve a `creado`, reinicia contador, `TipoAviso.pago_perdido`), y que no toque turnos `asistido`, `cancelado` ni turnos futuros.
 
 ---
 
-### Fase 3: Unidad Logística — Orden del Día, Módulo 9, Vista Móvil y GPS (9 puntos)
+### Tarea 4 — Lotes y Envío: Armado Automático, Ministerio de Salud y FedEx / Módulo 10 (9 puntos)
 
-#### ¿Qué pide la consigna y los escenarios?
-1. **Generar la orden del día**: Cada día hábil (lunes a viernes, verificando que la fecha no esté en la tabla `Feriado`), el sistema agrupa por provincia los centros que tienen muestras en estado `listo_para_retirar`, consulta al **Módulo 9 (optimización de recorridos)** enviándole las direcciones/coordenadas, y con el orden devuelto crea la `OrdenDelDia` ([logistica/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/models.py#L40-L49)), sus paradas `OrdenParada` (con `posicion = 1, 2, ...`) y los vínculos `ParadaEstudio` para el `Transportista` de esa provincia.
-2. **Vista móvil del transportista (`/transportista/orden-del-dia`)**: Diseñada específicamente para celular (ancho de referencia `390px`, tarjetas apiladas, botones de ancho completo `>= 44px`, según [DESIGN.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/docs/diseno/DESIGN.md#L84)).
-3. **Recoger las muestras de un centro**: El transportista marca una parada como recogida -> se guarda `OrdenParada.recogida_at = now()` y todos los `Estudio` de esa parada pasan a `en_camino_laboratorio_central`.
-4. **Entregar las muestras en el laboratorio central**: Cuando el transportista termina su recorrido y llega al laboratorio central -> se guarda `OrdenDelDia.llegada_central_at = now()`, todos los estudios en tránsito de esa orden pasan a `esperando_armado_lote`, y **se ejecuta automáticamente el armado de lotes** (Fase 5).
-5. **Consultar la ubicación de una muestra en el mapa**: Cuando un estudio está `en_camino_laboratorio_central`, el administrativo entra al estudio y ve en el `<Mapa />` la ubicación actual (GPS simulado) del transportista que lo lleva.
+Para probar contra la API real de FedEx en tu `.env`, poné `FEDEX_MODE=real` y completá `FEDEX_USER` y `FEDEX_PASS` con las credenciales de tu grupo (o `grupo00` para pruebas, Slide 20). Mientras tanto, con `FEDEX_MODE=mock` (o vacío con `ADAPTERS_MODE=mock`) podés probar todo offline.
 
-#### ¿Qué debes modificar/crear y por qué?
-
-1. **Adaptador del Módulo 9 (`backend/src/core/logistica/recorrido_adapter.py`)**:
-   - Siguiendo el patrón `ADAPTERS_MODE=mock|real` de [config.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/config.py#L9):
-     - En modo `real`: hace la petición HTTP a la API del Módulo 9 (configurada con `MODULO_RECORRIDO_API_URL` en `.env`) enviando las paradas de la provincia y recibiendo la lista ordenada.
-     - En modo `mock`: ordena los centros de forma determinista (por ejemplo, por cercanía geográfica simple usando `latitud`/`longitud` —vecino más cercano—) para que siempre funcione sin depender de que el otro grupo tenga su servidor prendido.
-
-2. **Servicio de Logística (`backend/src/core/logistica/service.py`)**:
-   - `es_dia_habil(session, fecha: date) -> bool`: Verifica que `fecha.weekday() < 5` (lunes a viernes) y que no exista en la tabla `Feriado` ([turnos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/models.py#L26-L29)).
-   - `generar_ordenes_del_dia(session, fecha: date, adapter)`:
-     - Valida que `fecha` sea día hábil (si es fin de semana o feriado, lanza error o no genera).
-     - Busca todos los `Estudio` en estado `listo_para_retirar` junto con su último `Turno` (`EstadoTurno.asistido`) para saber en qué `CentroExtraccion` y `provincia_id` está cada muestra.
-     - Agrupa por `provincia_id`. Para cada provincia, busca su `Transportista` ([usuarios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/usuarios/models.py#L94-L102)).
-     - Llama al `recorrido_adapter` con los centros de esa provincia.
-     - Crea la `OrdenDelDia`, las filas de `OrdenParada` con `posicion=1..N` y las filas de `ParadaEstudio` vinculando cada estudio con su parada.
-   - `obtener_orden_del_dia_actual(session, transportista_id, fecha)`: Devuelve la orden del día del transportista con sus paradas, direcciones, coordenadas y cantidad de muestras por parada.
-   - `marcar_parada_recogida(session, transportista_id, parada_id)`:
-     - Verifica que la parada pertenezca a la orden del transportista y no haya sido recogida aún (y opcionalmente que respete el orden inalterable de paradas).
-     - Setea `parada.recogida_at = now()`.
-     - Pasa todos los `Estudio` asociados en `ParadaEstudio` al estado `EstadoEstudio.en_camino_laboratorio_central` (registrando en `EstudioHistorialEstado` con `usuario_id=transportista_id`).
-   - `registrar_llegada_laboratorio_central(session, transportista_id, orden_id)`:
-     - Verifica que las paradas recogidas estén listas para entregar y setea `orden.llegada_central_at = now()`.
-     - Pasa todos los estudios recogidos de esa orden al estado `EstadoEstudio.esperando_armado_lote` (con su historial).
-     - **Llama inmediatamente a `intentar_armar_lotes(session)`** (de la Fase 5) para cumplir el episodio 4 del escenario *"Entregar las muestras en el laboratorio central"*.
-   - `obtener_ubicacion_muestra(session, estudio_id)` (**GPS Simulado**):
-     - Verifica que el estudio esté en `en_camino_laboratorio_central`.
-     - A través de `ParadaEstudio -> OrdenParada -> OrdenDelDia -> Transportista`, obtiene quién lo lleva y todas las paradas de su orden del día.
-     - **¿Cómo simular el GPS de forma inteligente y sin tablas extra?**: Interpolando las coordenadas entre la última `OrdenParada` que tiene `recogida_at IS NOT NULL` y la siguiente parada pendiente (o las coordenadas del Laboratorio Central si ya recogió la última parada). También puedes permitir que desde la vista móvil del transportista o un parámetro se actualice su coordenada simulada.
-
-3. **Controladores y Vistas (`backend/src/web/controllers/logistica.py` y `backend/src/web/views/logistica_view.py`)**:
-   - `POST /api/logistica/ordenes-del-dia/generar`: Protegido por `INTERNAL_JOBS_TOKEN` (para cron) **o** por permiso de administrativo (agrega `"orden_dia_generar"` a `RolUsuario.administrativo` en [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L62-L82) para poder dispararlo con un botón desde la interfaz).
-   - `GET /api/transportista/orden-del-dia`: `@require_permission("orden_dia_ver")`.
-   - `POST /api/transportista/paradas/<parada_id>/recoger`: `@require_permission("orden_dia_recoger")`.
-   - `POST /api/transportista/ordenes/<orden_id>/entregar`: `@require_permission("orden_dia_entregar")`.
-   - `GET /api/estudios/<estudio_id>/ubicacion`: `@require_permission("estudio_ubicacion_ver")`.
-   - Registrar el blueprint en [backend/src/web/controllers/__init__.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/__init__.py).
-
-4. **Frontend — Vista Móvil del Transportista (`frontend/src/pages/transportista/OrdenDelDia.jsx`)**:
-   - Reemplazar la ruta provisoria `/transportista/orden-del-dia` en [frontend/src/App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx#L34-L36).
-   - Seguir [DESIGN.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/docs/diseno/DESIGN.md#L84): contenedor centrado `max-width: 390px` (o fluido en móvil), tarjetas apiladas mostrando el número de parada (`#1`, `#2`...), nombre y dirección del centro de extracción, cantidad de tubos a retirar, y un `<Boton>` de ancho completo (`width: 100%`, alto `>= 46px`) **"Marcar centro como recogido"**.
-   - Al final de la lista de paradas, mostrar el botón primario **"Registrar llegada al laboratorio central"** (habilitado cuando ya recogió las muestras).
-   - Incluir arriba o en un desplegable tu componente `<Mapa />` mostrando la ruta del día.
+- **Por qué:** Actualmente `registrar_llegada_laboratorio_central` en [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py#L198-L236) deja los estudios en `esperando_armado_lote` y hace `session.commit()`, pero todavía no existe la lógica de `Lote`, Ministerio de Salud ni FedEx.
+- **Qué hacer:**
+  1. **Adaptadores siguiendo el patrón oficial `backend/src/adapters/`:**
+     - `backend/src/adapters/ministerio_salud/` (`interfaz.py`, `mock.py`, `real.py`, `__init__.py` con `crear_adaptador("MINISTERIO_SALUD", ...)`): envía los datos CSV de los pacientes del lote y recibe los bytes del PDF de autorización del Ministerio.
+     - `backend/src/adapters/fedex/` (`interfaz.py`, `mock.py`, `real.py`, `__init__.py` con `crear_adaptador("FEDEX", ...)`): recibe día, hora y URL callback del lote (`.../api/webhooks/fedex/retiro/<token_retiro>`), y retorna la URL de seguimiento (`fedex_url_seguimiento`).
+     - Agregar las variables de entorno correspondientes (`MINISTERIO_SALUD_MODE/API_URL/API_KEY`, `FEDEX_MODE/API_URL/API_KEY`, `BACKEND_URL`) en [backend/.env.example](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/.env.example).
+  2. **Armado automático de lotes en `backend/src/core/logistica/lotes.py` (o en `logistica/service.py`):**
+     - Función `intentar_armar_lotes(session, ministerio_adapter=None)`:
+       - Consulta estudios con `estado == EstadoEstudio.esperando_armado_lote` y `lote_id.is_(None)`, priorizando `es_pompe_urgente == True` y orden FIFO (`created_at`).
+       - Mientras haya `>= 10` estudios disponibles **o** exista al menos un estudio con `es_pompe_urgente == True`:
+         - Toma hasta 10 estudios y crea el `Lote` (`es_urgente = any(e.es_pompe_urgente ...)`), vinculando `estudio.lote_id = lote.id`.
+         - Genera el archivo CSV de los pacientes del lote y lo guarda con `almacenamiento.guardar(session, csv_bytes, "text/csv", ...)` en `lote.csv_url`.
+         - Envía el CSV al adaptador del Ministerio de Salud; guarda el PDF devuelto con `almacenamiento.guardar(session, pdf_bytes, "application/pdf", ...)` en `lote.autorizacion_pdf_url`.
+         - Sella el lote (`lote.sellado_at = now()`) y cambia `lote.estado = EstadoLote.esperando_retiro` (cumpliendo el `CheckConstraint("sellado_at IS NULL OR autorizacion_pdf_url IS NOT NULL")` de [logistica/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/models.py#L36)).
+     - **Conexión clave:** Invocar `intentar_armar_lotes(session)` al final de `registrar_llegada_laboratorio_central` en [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py#L234) dentro de la misma unidad de trabajo.
+  3. **Programación y retiro de FedEx:**
+     - `programar_retiro_fedex(session, lote_id, fecha_hora, fedex_adapter=None)`:
+       - Verifica que `lote.estado == EstadoLote.esperando_retiro` y `lote.sellado_at is not None`.
+       - Valida que `fecha_hora` caiga en día hábil y franja de **lunes a viernes, 9 a 18 hs, sin feriados** reutilizando `feriados_entre` y `es_dia_habil` de [calendario.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/turnos/calendario.py).
+       - Llama a `fedex_adapter.programar_retiro(...)` con la URL pública basada en `lote.token_retiro` (nunca exponiendo `lote.id`, según [base_de_datos.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/docs/base_de_datos.md#L45)) y guarda `retiro_programado_at` y `fedex_url_seguimiento`.
+     - `registrar_retiro_fedex_por_token(session, token_retiro)`:
+       - Busca el `Lote` por `token_retiro`, verifica `EstadoLote.esperando_retiro`, lo pasa a `EstadoLote.en_viaje_a_corea` y actualiza todos sus `Estudio` a `EstadoEstudio.en_viaje_a_corea` con `cambiar_estado_estudio(..., usuario_id=None)`.
+  4. **Controladores y Vistas (en [controllers/logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py) o `lotes.py`):**
+     - `GET /api/lotes` (`@require_permission("lote_listar")`): lista los lotes con estado, urgencia, cantidad de muestras, links a documentos y estudios asociados.
+     - `GET /api/lotes/<lote_id>/csv` y `GET /api/lotes/<lote_id>/autorizacion.pdf` (`@require_permission("lote_listar")`): leen de `almacenamiento.leer` para descargar con `api.descargar`.
+     - `POST /api/lotes/<lote_id>/programar-retiro` (`@require_permission("lote_programar_retiro")`).
+     - `POST /api/webhooks/fedex/retiro/<token_retiro>`: endpoint público autenticado por posesión del UUID `token_retiro`.
+  5. **Frontend (`frontend/src/pages/administrativo/Lotes.jsx` + [App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx)):**
+     - Conectar `/administrativo/lotes` (ya definido en [roles.js](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/constants/roles.js#L38)).
+     - Mostrar muestras esperando armado de lote, tabla de lotes con chip de **Urgente (Pompe < 4m)**, descarga de CSV y PDF del Ministerio (`api.descargar`), modal/formulario para programar retiro con FedEx y (en modo desarrollo/mock) botón **"Simular retiro de FedEx"** llamando al endpoint del `token_retiro`.
 
 ---
 
-### Fase 4: Unidad Muestra y Remuestreo (2 puntos)
+### Tarea 5 — Cierre de Logística en UI Administrativo (Mapa de seguimiento + Generar Orden del Día)
 
-#### ¿Qué pide la consigna y los escenarios *"Registrar el volumen de la muestra"* y *"Notificar el remuestreo"*?
-- Cuando la muestra llega al laboratorio central (estado `esperando_armado_lote`), el administrativo revisa el tubo físico y registra los mililitros (`volumen_ml`) o indica si sufrió un percance (desnaturalización del ADN).
-- Si el volumen es **menor a 2 ml** (`volumen_ml < 2.0`) o hubo desnaturalización/percance:
-  1. Se notifica al paciente que debe realizarse un **remuestreo gratuito** (creando un `Aviso` interno con `TipoAviso.remuestreo` y enviando un mail con `MailSender`).
-  2. El estudio vuelve automáticamente al estado `EstadoEstudio.pagado` (lo que le permite al paciente volver a entrar a *"Sacar el turno"* sin tener que pagar de nuevo).
-
-#### ¿Qué debes modificar/crear y por qué?
-
-1. **Servicio en `backend/src/core/logistica/service.py` (o `estudios/service.py`)**:
-   - Crear `registrar_control_muestra(session, estudio_id, volumen_ml: Decimal, percance: bool, motivo: str | None, usuario_id, mail_sender)`:
-     - Verifica que el estudio esté en `EstadoEstudio.esperando_armado_lote`.
-     - Guarda `estudio.volumen_ml = volumen_ml` ([estudios/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/estudios/models.py#L34)).
-     - **Caso A (`volumen_ml < Decimal("2.0")` o `percance == True`)**:
-       - Cambia el estado del estudio a `EstadoEstudio.pagado` (registrando en `EstudioHistorialEstado`).
-       - Si el estudio ya hubiera sido preasignado a algún lote no sellado, le quita `estudio.lote_id = None`.
-       - Crea un `Aviso` ([avisos/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/avisos/models.py#L12-L25)) para `estudio.paciente_id` con `tipo=TipoAviso.remuestreo`, título `"Se requiere una nueva muestra de sangre"` y el mensaje explicando que puede sacar un nuevo turno sin cargo.
-       - Envía un correo usando `mail_sender` ([mail_service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/avisos/mail_service.py)).
-     - **Caso B (`volumen_ml >= Decimal("2.0")` y sin percance)**:
-       - Mantiene el estudio válido en `esperando_armado_lote` (y si deciden en equipo que un estudio solo entra a un lote una vez medido su volumen `>= 2 ml`, dispara `intentar_armar_lotes(session)` aquí también).
-
-2. **Controlador (`POST /api/estudios/<estudio_id>/muestra`)**:
-   - Protegido con `@require_permission("remuestreo_notificar")` (ya existe en [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py#L77) para `administrativo`).
-   - Recibe `{"volumen_ml": 1.5, "percance": false, "motivo": "Volumen insuficiente (< 2 ml)"}`.
-
-3. **Frontend (en el panel de Administrativo)**:
-   - Un formulario/modal donde el administrativo selecciona un estudio en `esperando_armado_lote`, ingresa los mililitros del tubo (o marca "Muestra desnaturalizada / percance") y confirma. Si pone menos de `2`, la interfaz le advierte que se notificará el remuestreo y el estudio volverá a `Pagado`.
+- **Por qué:** El backend `GET /api/estudios/<estudio_id>/ubicacion` y `POST /api/logistica/ordenes-del-dia/generar` ya están terminados en [controllers/logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py), y el componente [Mapa.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/components/Mapa.jsx) ya soporta `transportista` + `recorrido`, pero ninguna pantalla de Administrativo los muestra todavía.
+- **Qué hacer:**
+  - Incorporar un botón **"Generar órdenes del día"** en la interfaz del administrativo (por ejemplo en `/administrativo/turnos` o `/administrativo/estudios`) usando el permiso `orden_dia_generar`.
+  - Integrar la vista/modal de seguimiento en `<Mapa />` para estudios en estado `en_camino_laboratorio_central` consumiendo `GET /api/estudios/<estudio_id>/ubicacion` (en `/administrativo/estudios` una vez que esté la pantalla o en un componente compartido).
 
 ---
 
-### Fase 5: Unidad Lotes y Envío — Armado Automático, Ministerio de Salud y FedEx / Módulo 10 (9 puntos)
+### Tarea 6 — Ajuste sobre Muestra y Remuestreo
 
-#### ¿Qué pide la consigna y los escenarios?
-1. **Armar el lote (Normal vs. Pompe Urgente)**:
-   - **Normal**: Cuando hay **10 estudios** en estado `esperando_armado_lote` (sin `lote_id`), el sistema arma automáticamente un `Lote` con esas 10 muestras.
-   - **Urgencia Pompe**: Si llega al laboratorio central un estudio que tiene `estudio.es_pompe_urgente == True` (sospecha de Pompe en un paciente menor de 4 meses), el sistema **no espera a llegar a 10**: arma inmediatamente un lote (`es_urgente = True`) con esa muestra y todas las demás que estén disponibles en `esperando_armado_lote` en ese momento (hasta un máximo de 10).
-2. **CSV y PDF del Ministerio de Salud + Sellado**:
-   - Al armar el lote, el sistema genera un archivo **CSV** con los datos de los pacientes del lote y lo envía a la **API del Ministerio de Salud**.
-   - La API del Ministerio devuelve un **PDF de autorización**.
-   - El sistema guarda `lote.csv_url` y `lote.autorizacion_pdf_url` (como cada `Estudio` tiene `lote_id` que apunta a `Lote`, ambos documentos quedan asociados a cada estudio del lote).
-   - El sistema **sella el lote** (`lote.sellado_at = now()`) y actualiza el lote al estado `EstadoLote.esperando_retiro`. *(Nota importante de [logistica/models.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/models.py#L36): la tabla `lote` tiene un `CheckConstraint("sellado_at IS NULL OR autorizacion_pdf_url IS NOT NULL")`, por lo que siempre debes setear `autorizacion_pdf_url` antes o al mismo tiempo que `sellado_at`).*
-3. **Programar el retiro del lote con FedEx (Módulo 10)**:
-   - El administrativo selecciona un lote sellado en estado `esperando_retiro` y define fecha y hora de retiro (**lunes a viernes de 9 a 18 hs, sin feriados**).
-   - El sistema envía a la **API de FedEx (Módulo 10)** el día, la hora y la **URL de callback del lote** (que usa `lote.token_retiro`, nunca el `id` interno, según [base_de_datos.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/docs/base_de_datos.md#L45)).
-   - Se guarda `lote.retiro_programado_at` (y `lote.fedex_url_seguimiento` si la devuelve la API).
-4. **Registrar el retiro del lote (Callback de FedEx)**:
-   - Cuando llega el momento y FedEx retira el lote (o invoca la URL `POST /api/webhooks/fedex/retiro/<token_retiro>`), el sistema cambia el `Lote` a `EstadoLote.en_viaje_a_corea` y cambia **todos los `Estudio` de ese lote** a `EstadoEstudio.en_viaje_a_corea` (registrando cada uno en `EstudioHistorialEstado`).
-
-#### ¿Qué debes modificar/crear y por qué?
-
-1. **Adaptadores de Ministerio de Salud y FedEx (`backend/src/core/logistica/ministerio_adapter.py` y `fedex_adapter.py`)**:
-   - **Ministerio de Salud**:
-     - Genera el contenido CSV en memoria (`dni,nombre,apellido,fecha_nacimiento,estudio_id`) con los pacientes de los estudios del lote.
-     - En modo `mock`: guarda/genera una URL o data URI para el CSV y genera un PDF de autorización simulado (válido con cabecera `%PDF-1.4...`), devolviendo `(csv_url, autorizacion_pdf_url)`.
-     - En modo `real`: hace `POST` del CSV a `MINISTERIO_SALUD_API_URL` y guarda el PDF devuelto.
-   - **FedEx (Módulo 10)**:
-     - Recibe `fecha_hora_retiro` y `callback_url` (ej. `f"{BACKEND_URL}/api/webhooks/fedex/retiro/{lote.token_retiro}"`).
-     - En modo `mock`: valida los datos y devuelve una URL de seguimiento simulada.
-     - En modo `real`: hace `POST` a `FEDEX_API_URL` (Módulo 10).
-
-2. **Lógica de Armado de Lotes en `backend/src/core/logistica/service.py`**:
-   - `intentar_armar_lotes(session, ministerio_adapter)`:
-     - Consulta todos los `Estudio` con `estado == EstadoEstudio.esperando_armado_lote` y `lote_id.is_(None)`, ordenados poniendo primero los `es_pompe_urgente == True` y luego por `created_at` (FIFO).
-     - Mientras haya al menos 10 estudios disponibles, **o** exista al menos 1 estudio con `es_pompe_urgente == True`:
-       - Toma hasta 10 estudios (`muestras = disponibles[:10]`).
-       - Determina `es_urgente = any(e.es_pompe_urgente for e in muestras)`.
-       - Crea el `Lote(estado=EstadoLote.esperando_autorizacion_ministerio, es_urgente=es_urgente)` y asigna `estudio.lote_id = lote.id` a cada muestra.
-       - Genera el CSV y solicita la autorización al `ministerio_adapter`.
-       - Al recibir la autorización, actualiza `lote.csv_url`, `lote.autorizacion_pdf_url`, `lote.sellado_at = now()` y `lote.estado = EstadoLote.esperando_retiro`.
-
-3. **Lógica de Programación y Retiro de FedEx en `backend/src/core/logistica/service.py`**:
-   - `programar_retiro_fedex(session, lote_id, fecha_hora: datetime, fedex_adapter)`:
-     - Verifica que `lote.estado == EstadoLote.esperando_retiro` y `lote.sellado_at is not None`.
-     - Valida que `fecha_hora` sea de **lunes a viernes**, no sea `Feriado`, y el horario esté entre las **09:00 y las 18:00** (zona horaria `America/Argentina/Buenos_Aires`). Si no cumple, lanza `ApiError(422, "HORARIO_INVALIDO", ...)`.
-     - Construye la URL con `lote.token_retiro` y llama a `fedex_adapter.programar_retiro(...)`.
-     - Guarda `lote.retiro_programado_at = fecha_hora`.
-   - `registrar_retiro_fedex_por_token(session, token_retiro: uuid.UUID)`:
-     - Busca el `Lote` por `Lote.token_retiro == token_retiro`.
-     - Verifica que esté en `EstadoLote.esperando_retiro`.
-     - Actualiza `lote.estado = EstadoLote.en_viaje_a_corea`.
-     - Para cada `estudio` en `lote.estudios`, llama a `cambiar_estado_estudio(session, estudio, EstadoEstudio.en_viaje_a_corea, usuario_id=None)`.
-
-4. **Controladores y Vistas (`backend/src/web/controllers/lotes.py` y `backend/src/web/views/lotes_view.py`)**:
-   - `GET /api/lotes`: `@require_permission("lote_listar")`. Lista los lotes con su estado, si es urgente, cantidad de muestras, links al CSV y PDF del Ministerio, `retiro_programado_at`, y estudios incluidos.
-   - `POST /api/lotes/<lote_id>/programar-retiro`: `@require_permission("lote_programar_retiro")`.
-   - `POST /api/webhooks/fedex/retiro/<token_retiro>`: Endpoint público (autenticado por la posesión del `token_retiro` UUID único e impredecible) que invoca FedEx al retirar el lote.
-
-5. **Frontend — Pantalla de Gestión de Lotes (`frontend/src/pages/administrativo/Lotes.jsx`)**:
-   - Reemplazar la ruta `/administrativo/lotes` en [frontend/src/App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx#L34-L36) (el ítem ya existe en el menú lateral del administrativo en [roles.js](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/constants/roles.js#L38)).
-   - Mostrar:
-     - Contador o lista de muestras actualmente en `Esperando armado de lote` (y sección para cargar los `ml` del tubo / reportar remuestreo de la Fase 4).
-     - Tabla de Lotes usando el componente [Tabla.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/components/Tabla.jsx) y [Chip.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/components/Chip.jsx): mostrando ID, etiqueta si es **Urgente (Pompe < 4m)**, cantidad de muestras (`x/10`), enlaces para descargar/ver el **CSV** y el **PDF del Ministerio**, estado del lote (`Esperando retiro` / `En viaje a Corea`), y botón **"Programar retiro con FedEx"**.
-     - En modo desarrollo (`ADAPTERS_MODE=mock`), incluir un botón **"Simular retiro de FedEx"** al lado de los lotes programados que dispare la URL del `token_retiro` para poder probar en vivo cómo el lote y sus estudios pasan a `En viaje a Corea`.
+- **Qué cambia:** Se descarta el formulario/endpoint para cargar los mililitros del tubo (`Estudio.volumen_ml`) y el remuestreo automático por volumen `< 2 ml`. No debes implementar ese flujo en backend ni en frontend.
+- *(Solo si el profesor confirma que sigue existiendo remuestreo manual por desnaturalización de ADN, quedaría un botón simple usando `@require_permission("remuestreo_notificar")` para devolver el estudio a `pagado` y emitir `TipoAviso.remuestreo`).*
 
 ---
 
-## 4. Resumen de Archivos que Crearás o Modificarás
+## 4. Tabla resumen de archivos pendientes
 
-| Capa | Archivo | Acción | Qué contiene |
+| Capa | Archivo | Acción | Propósito |
 |---|---|---|---|
-| **Seeds** | [seed_catalogos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_catalogos.py) | Modificar | Sembrar `CentroExtraccion` (con lat/lng) y `Feriado`. |
-| **Seeds** | [seed_usuarios_demo.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_usuarios_demo.py) | Modificar | Crear el perfil `Transportista` para `transportista@exoma.test`. |
-| **Config** | [config.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/config.py) y [.env.example](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/.env.example) | Modificar | URLs/keys de Módulo 9 (Recorridos), Módulo 10 (FedEx), Ministerio de Salud y Telegram. |
-| **Backend Core** | `backend/src/core/logistica/adapters.py` | Crear | Adaptadores `mock` y `real` para Módulo 9 (recorridos), Ministerio de Salud (CSV -> PDF) y Módulo 10 (FedEx). |
-| **Backend Core** | `backend/src/core/logistica/service.py` | Crear | Toda la lógica de negocio: webhook Telegram, orden del día, recoger parada, llegada a central, control de `volumen_ml` y remuestreo, armado automático/urgente de lotes, y programación/retiro FedEx. |
-| **Backend Web** | `backend/src/web/controllers/logistica.py` | Crear | Endpoints REST de transportista, lotes, muestras, ubicación y webhooks (registrado en [controllers/__init__.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/__init__.py)). |
-| **Backend Web** | `backend/src/web/views/logistica_view.py` | Crear | Serializadores JSON para órdenes del día, paradas, ubicación GPS, lotes y centros. |
-| **Tests** | `backend/tests/logistica/test_logistica.py` | Crear | Tests con `pytest` probando los 5 puntos (Telegram -> Orden del día -> Recoger -> Llegada -> Remuestreo < 2ml -> Lote de 10 y Pompe urgente -> Retiro FedEx). |
-| **Frontend** | `frontend/src/components/Mapa.jsx` | Crear | Componente transversal de mapa con Leaflet (centros de extracción para Persona 3 + tracking de transportista para vos). |
-| **Frontend** | `frontend/src/pages/transportista/OrdenDelDia.jsx` | Crear | Vista móvil (`390px`) del transportista para ver paradas, marcar recogido y llegada al lab central. |
-| **Frontend** | `frontend/src/pages/administrativo/Lotes.jsx` | Crear | Pantalla de administrativo para registrar volumen de muestras/remuestreo, ver lotes, CSV/PDF del Ministerio, programar FedEx y ver ubicación de muestra en el mapa. |
-| **Frontend** | [App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx) | Modificar | Conectar las rutas `/transportista/orden-del-dia` y `/administrativo/lotes` a tus nuevas pantallas. |
+| **Seeds** | [seed_usuarios_demo.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_usuarios_demo.py) | Modificar | Agregar perfil `Transportista` a `transportista@exoma.test`. |
+| **Seeds** | [seed_permisos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/seeds/seed_permisos.py) | Modificar | Agregar permiso `extraccion_registrar` a `administrativo`. |
+| **Config** | [.env.example](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/.env.example) | Modificar | Variables para `MINISTERIO_SALUD_*`, `FEDEX_*` y `BACKEND_URL`. |
+| **Adapters** | `backend/src/adapters/ministerio_salud/` y `fedex/` | Crear | Adaptadores `mock` y `real` con `crear_adaptador`. |
+| **Backend Core** | `backend/src/core/turnos/` (`service.py`, etc.) | Modificar | Listar turnos admin, marcar extracción (`asistido` + `listo_para_retirar`) y CRON `procesar_inasistencias`. |
+| **Backend Core** | [logistica/service.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/core/logistica/service.py) / `lotes.py` | Modificar / Crear | Armado automático/urgente de lotes (conectado a llegada al lab central), CSV/PDF Ministerio y retiro FedEx. |
+| **Backend Web** | [turnos.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/turnos.py), [logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py), `views/` y `__init__.py` | Modificar | Endpoints de turnos admin, extracción, CRON inasistencias (token + CLI), lotes y webhook FedEx. |
+| **Tests** | `backend/tests/turnos/` y `backend/tests/logistica/` | Crear / Ampliar | Tests de extracción manual, CRON de inasistencias (1..4 y 5ta), lotes normales/Pompe urgente y retiro FedEx. |
+| **Frontend** | `frontend/src/pages/administrativo/Turnos.jsx` | Crear | Lista de turnos para administrativo + botón "Marcar extracción realizada" + generar orden del día. |
+| **Frontend** | `frontend/src/pages/administrativo/Lotes.jsx` | Crear | Gestión de lotes, descarga CSV/PDF del Ministerio, programar FedEx y simular retiro. |
+| **Frontend** | [App.jsx](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/frontend/src/App.jsx) | Modificar | Conectar `/administrativo/turnos` y `/administrativo/lotes` (más vista de ubicación en mapa si aplica). |
 
 ---
 
-## 5. Puntos a coordinar con tus otros 3 compañeros
+## 5. Qué debes aclarar o averiguar con el profesor y el equipo
 
-1. **Con la Persona 3 (Turnos y Centros de Extracción)**:
-   - Avísale apenas tengas listo `<Mapa />` (`frontend/src/components/Mapa.jsx`) y el endpoint `GET /api/centros-extraccion`, acordando qué `props` recibe el componente (por ejemplo: `<Mapa centros={centros} seleccionadoId={id} onSeleccionar={setCentro} />`).
-2. **Con quien haga Administrativo -> Estudios (`/administrativo/estudios`)**:
-   - Pregúntale si prefiere que el botón **"Ver ubicación en mapa"** (cuando el estudio está `en_camino_laboratorio_central`) y el formulario de **"Registrar mililitros del tubo / Remuestreo"** (cuando está `esperando_armado_lote`) estén dentro de un modal en `/administrativo/estudios`, o si los pones directamente en una pestaña dentro de tu pantalla `/administrativo/lotes` (o en ambos lados).
-3. **Con quien haga Administrativo -> Transportistas (`/administrativo/transportistas`)**:
-   - Verifica en la tabla de tus compañeros a quién le tocó el escenario *"Registrar el transportista"*. Si te tocó a vos dentro de Logística, es simplemente un formulario en `/administrativo/transportistas` que llama a `POST /api/transportistas` creando el `Usuario(rol=RolUsuario.transportista, debe_cambiar_password=True)` y su fila en `Transportista(usuario_id=..., provincia_id=...)`.
+Antes de cerrar la implementación de estas tareas, conviene confirmar los siguientes puntos:
 
-¿Te gustaría que profundicemos en alguna de las fases primero (por ejemplo, mostrándote el código exacto que debes escribir para la **Fase 0 y Fase 1** o cómo estructurar `logistica/service.py`), o tienes alguna duda sobre cómo funciona alguna regla de negocio?
+### Con el profesor / cliente
+1. **Remuestreo por desnaturalización del ADN:** Al descartarse el control de mililitros (`< 2 ml`), ¿se elimina por completo el caso de uso de remuestreo, o el administrativo todavía puede notificar un remuestreo si la muestra física llega desnaturalizada/dañada al laboratorio central?
+2. **Ventana para marcar la extracción realizada vs. CRON de inasistencias:**
+   - ¿El administrativo puede marcar la extracción como realizada en cualquier momento del día del turno, o únicamente después de pasada la `fecha_hora` del turno?
+   - ¿El CRON de inasistencias debe correr únicamente al cierre del día (ej. después de las 18:00 hs o al inicio del día hábil siguiente para todos los turnos `reservado` de días anteriores)?
+3. **Reglas de negocio en la 5ta inasistencia:**
+   - Cuando el estudio vuelve al estado `creado` por 5ta inasistencia y el paciente pierde el pago: ¿se mantiene el `Presupuesto` ya emitido para que vuelva a abonar directamente, o debe emitirse uno nuevo?
+   - ¿Qué ocurre si el paciente había obtenido cobertura parcial o total de **Obra Social** antes de sacar los turnos? ¿La 5ta inasistencia también le hace perder la autorización o solo aplica a pagos particulares?
+   - Confirmar que al volver a `creado` se reinicia el contador `estudio.inasistencias = 0` (tal como asume [base_de_datos.md](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/docs/base_de_datos.md#L56)).
+4. **Forma de ejecución esperada para el CRON:**
+   - En [controllers/logistica.py](file:///c:/Users/Carlo/Documents/FACULTAD/4to-anio/TTPS/TTPS/backend/src/web/controllers/logistica.py#L32-L37) el grupo ya adoptó el patrón de endpoint protegido con `X-Internal-Token` (`INTERNAL_JOBS_TOKEN`) pensado para un cron externo. Conviene confirmar si al profesor le alcanza con ese patrón + comando CLI de Flask (`flask procesar-inasistencias`), o si espera un scheduler corriendo dentro de la app (como APScheduler) o un cron de sistema operativo/Render.
+5. **Contratos de APIs externas (Ministerio de Salud y Módulo 10 FedEx):**
+   - **Ministerio de Salud:** ¿Qué columnas exactas y formato (separador, encoding, cabecera) espera el CSV del lote, y qué endpoint/formato devuelve el PDF de autorización?
+   - **Módulo 10 (FedEx):** ¿Qué campos exactos espera la petición para programar el retiro (ej. formato de fecha/hora, dirección del laboratorio central, URL callback) y qué método HTTP (`POST` o `GET`) usa FedEx al invocar la URL con `token_retiro`?
+6. **Casos borde en el armado de lotes:**
+   - Si llega al laboratorio central un estudio con **Pompe urgente (`< 4 meses`)** y en ese momento no hay otras muestras en `esperando_armado_lote`, ¿se arma y sella inmediatamente un lote de **1 sola muestra**?
+   - Si en una misma entrega del transportista llegan, por ejemplo, 12 muestras juntas, ¿se arma automáticamente 1 lote de 10 y las 2 restantes quedan en `esperando_armado_lote` (a menos que alguna sea Pompe urgente)?
+
+### Con tus 3 compañeros de equipo
+- **Con Persona 3 (Turnos):** Definir si el CRON de inasistencias lo implementás vos dentro del módulo `turnos` y confirmar que no estén tocando los mismos archivos en paralelo.
+- **Con quien haga Administrativo:** Definir quién implementa `/administrativo/transportistas` (`GET/POST /api/transportistas`) y `/administrativo/estudios` (donde iría el botón **"Ver ubicación en mapa"** que ya tiene backend listo en `GET /api/estudios/<id>/ubicacion`).
