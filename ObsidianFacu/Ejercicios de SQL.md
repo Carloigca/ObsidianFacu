@@ -1,4 +1,4 @@
-### Parcial 5/11/25 primera fecha, tema1
+ ### Parcial 5/11/25 primera fecha, tema1
 ``` SQL
 DELIMITER//
 CREATE TRIGGER facturar
