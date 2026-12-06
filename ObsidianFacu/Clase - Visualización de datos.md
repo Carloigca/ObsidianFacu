@@ -1,3 +1,5 @@
+VER: Sesgo de datos y Ventajas/Desventajas
+
 Es la representación gráfica de información y datos. Al usar elementos visuales como cuadros, gráficos, infografías o mapas. 
 Las heramientas de visualización de datos proporcionan una manera accesible de ver y fácil de comprender tendencias, valores atípicos y patrones de datos
 

@@ -35,3 +35,5 @@ Los PPT no son material de estudio, solo sirven de guía para los profes
 [[Practica 4 - SQL - BD1]]
 
 [[Ejercicios de SQL]]
+[[Generalización de SQL]]
+[[Generalización de la Normalización]]
