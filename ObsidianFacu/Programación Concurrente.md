@@ -6,7 +6,7 @@ Materia teórica, compleja y q hay que irla llevando. Solo seguir la teoría que
 Prog sobre memoria compartida
 Prog sobre memoria distribuida
 1er mesa dividida en parciales: 
-- 5oct Memoria comp
+- 5 oct Memoria comp
 - 9 nov Memoria distribuida
 30/11 y 14/12 recuperatorios de ambos temas
 Se considera desaprobado a los que tengan "D" en al menos 2 de las 3 fechas ()

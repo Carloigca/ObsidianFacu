@@ -37,3 +37,5 @@ Los PPT no son material de estudio, solo sirven de guía para los profes
 [[Ejercicios de SQL]]
 [[Generalización de SQL]]
 [[Generalización de la Normalización]]
+[[Parcial BD1 2023 1da fecha]]
+[[Parcial BD1 2023 2da fecha]]

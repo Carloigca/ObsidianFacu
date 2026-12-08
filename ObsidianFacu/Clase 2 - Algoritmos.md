@@ -1,4 +1,4 @@
-#clase
+	#clase
 Un programa secuencial tiene un único flujo de instrucción. En ejecución, el programa se convierte en un proceso/unidad, y las sentencias son traducidas a instrucciones en lenguaje de máquina. Estas instrucciones en lenguaje de máquina son Atómicas, ininterrumpibles. 
 
 En un programa concurrente, cada programa en ejecución es un proceso, y cada proceso tiene instrucciones que se pueden traducir en instrucciones atómicas que se van a ir intercalando durante la ejecución, lo que habilita muchas posibilidades de intercalar (interleavings) 
